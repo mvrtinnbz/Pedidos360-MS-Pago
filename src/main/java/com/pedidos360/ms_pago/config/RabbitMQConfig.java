@@ -17,8 +17,9 @@ public class RabbitMQConfig {
 
     public static final String ROUTING_KEY_PAGO_APROBADO = "pago.aprobado";
     public static final String ROUTING_KEY_PAGO_RECHAZADO = "pago.rechazado";
+    public static final String ROUTING_KEY_PAGO_BLOQUEADO = "pago.bloqueado";
 
-    // Cola que consume ms-orders (recibe pago.aprobado y pago.rechazado)
+    // Cola que consume ms-orders (recibe pago.aprobado, pago.rechazado y pago.bloqueado)
     public static final String QUEUE_ORDENES_PAGOS = "ordenes.pagos.queue";
 
     @Bean
@@ -31,7 +32,7 @@ public class RabbitMQConfig {
         return QueueBuilder.durable(QUEUE_ORDENES_PAGOS).build();
     }
 
-    // "pago.*" -> recibe pago.aprobado y pago.rechazado
+    // "pago.*" -> recibe pago.aprobado, pago.rechazado y pago.bloqueado
     @Bean
     public Binding bindingOrdenesPagos() {
         return BindingBuilder

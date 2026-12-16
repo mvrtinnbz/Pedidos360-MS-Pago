@@ -15,6 +15,9 @@ public interface PagoRepository extends JpaRepository<Pago, Long> {
     // Regla antifraude por usuario (Webpay: no conocemos la tarjeta)
     long countByUsuarioIdAndFechaCreacionAfter(String usuarioId, LocalDateTime desde);
 
+    // Antifraude: ¿la orden ya fue bloqueada? (no se puede volver a pagar)
+    boolean existsByOrdenIdAndEstado(Long ordenId, String estado);
+
     // Para encontrar el pago cuando Webpay vuelve con su token
     Optional<Pago> findByTokenWebpay(String tokenWebpay);
 

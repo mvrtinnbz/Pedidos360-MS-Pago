@@ -19,13 +19,19 @@ public class PagoEventPublisher {
         this.rabbitTemplate = rabbitTemplate;
     }
 
-    // Publica pago.aprobado o pago.rechazado. Si RabbitMQ falla, solo se registra el error
+    // Publica pago.aprobado, pago.rechazado o pago.bloqueado (antifraude). Si RabbitMQ falla, solo se registra el error
     // (el cliente igual debe volver al frontend con su resultado).
     public void publicarResultado(Pago pago) {
 
-        String routingKey = Pago.APROBADO.equals(pago.getEstado())
-                ? RabbitMQConfig.ROUTING_KEY_PAGO_APROBADO
-                : RabbitMQConfig.ROUTING_KEY_PAGO_RECHAZADO;
+        String routingKey;
+        if (Pago.APROBADO.equals(pago.getEstado())) {
+            routingKey = RabbitMQConfig.ROUTING_KEY_PAGO_APROBADO;
+        } else if (Pago.BLOQUEADO_FRAUDE.equals(pago.getEstado())) {
+            // La regla antifraude bloquea la venta: ms-orders deja la orden en BLOQUEADA
+            routingKey = RabbitMQConfig.ROUTING_KEY_PAGO_BLOQUEADO;
+        } else {
+            routingKey = RabbitMQConfig.ROUTING_KEY_PAGO_RECHAZADO;
+        }
 
         PagoResultadoEvent evento = new PagoResultadoEvent();
         evento.setPagoId(pago.getId());

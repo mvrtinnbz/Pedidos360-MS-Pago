@@ -66,6 +66,10 @@ public class WebpayService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La orden ya fue pagada");
         }
 
+        // Una orden ya bloqueada por antifraude no se puede volver a pagar
+        boolean ordenBloqueada = "BLOQUEADA".equals(orden.estado())
+                || pagoRepository.existsByOrdenIdAndEstado(ordenId, Pago.BLOQUEADO_FRAUDE);
+
         // Antifraude por usuario (con Webpay no conocemos la tarjeta)
         long previos = antifraudeService.intentosRecientesUsuario(usuarioId);
 
@@ -75,12 +79,19 @@ public class WebpayService {
         pago.setMonto(orden.total());
         pago.setMetodo(Pago.METODO_WEBPAY);
 
-        if (antifraudeService.esSospechoso(previos)) {
+        if (ordenBloqueada || antifraudeService.esSospechoso(previos)) {
             pago.setEstado(Pago.BLOQUEADO_FRAUDE);
-            pago.setDetalle("Bloqueado: " + (previos + 1) + " intentos de pago del usuario en menos de "
-                    + antifraudeService.getVentanaSegundos() + " segundos");
+            pago.setDetalle(ordenBloqueada
+                    ? "Bloqueado: la orden fue bloqueada por la regla antifraude"
+                    : "Bloqueado: " + (previos + 1) + " intentos de pago del usuario en menos de "
+                        + antifraudeService.getVentanaSegundos() + " segundos");
             pago = pagoRepository.save(pago);
-            registrarAlerta(pago, previos + 1);
+            if (!ordenBloqueada) {
+                registrarAlerta(pago, previos + 1);
+            }
+
+            // Avisa a ms-orders por RabbitMQ: la venta queda BLOQUEADA
+            eventPublisher.publicarResultado(pago);
             return new InicioWebpay(pago, null, null);
         }
 
@@ -140,6 +151,17 @@ public class WebpayService {
 
         // Si ya se proceso (ej: el cliente recargo la pagina), no se confirma ni se publica de nuevo
         if (!Pago.PENDIENTE.equals(pago.getEstado())) {
+            return pago;
+        }
+
+        // Si la orden fue bloqueada por antifraude, NO se confirma el cobro en Webpay:
+        // el token de un intento anterior ya no sirve para concretar la venta
+        if (pagoRepository.existsByOrdenIdAndEstado(pago.getOrdenId(), Pago.BLOQUEADO_FRAUDE)) {
+            pago.setEstado(Pago.BLOQUEADO_FRAUDE);
+            pago.setDetalle("Anulado: la orden fue bloqueada por la regla antifraude");
+            pago = pagoRepository.save(pago);
+            log.warn("Webpay retorno: pago {} - orden {} anulado, la orden esta bloqueada por antifraude",
+                    pago.getId(), pago.getOrdenId());
             return pago;
         }
 
